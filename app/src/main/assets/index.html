@@ -24,6 +24,7 @@ h2{margin:0 0 8px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;c
 #status.work{background:#2563eb;color:#fff}
 #status.rest{background:#2e9e57;color:#fff}
 #status.extra{background:#2563eb;color:#fff}
+#status.vac{background:#7c3aed;color:#fff}
 #dt{font-size:22px;font-weight:700;margin:2px 0 2px;text-align:center}
 #wd{color:var(--muted);margin-bottom:10px;text-align:center;font-size:17px}
 .row{display:flex;gap:8px;align-items:flex-start;margin-top:10px}
@@ -57,10 +58,12 @@ align-items:center;justify-content:center;font-size:clamp(17px,5.4vw,25px);font-
 .cell.work{background:#2563eb}
 .cell.rest{background:#2e9e57}
 .cell.extra{background:#2563eb}
+.cell.vac{background:#7c3aed}
 .cell.hol{border-color:#d12a2a}
 .cell.we{border-color:#d12a2a}
 .cell.today{background:#fff;color:#000;font-size:clamp(18px,5.6vw,26px);transform:scale(1.12);z-index:1;box-shadow:0 5px 16px rgba(0,0,0,.4)}
 .cell.today.work,.cell.today.extra{box-shadow:inset 0 0 0 4px #2563eb,0 5px 16px rgba(0,0,0,.4)}
+.cell.today.vac{box-shadow:inset 0 0 0 4px #7c3aed,0 5px 16px rgba(0,0,0,.4)}
 .cell.today.rest{box-shadow:inset 0 0 0 4px #2e9e57,0 5px 16px rgba(0,0,0,.4)}
 .cell.sel{outline:3px solid var(--text);outline-offset:1px}
 .cell i{font-style:normal;font-size:clamp(7px,2.2vw,10px);font-weight:700;line-height:1;margin-top:1px;white-space:nowrap}
@@ -73,6 +76,9 @@ align-items:center;justify-content:center;font-size:clamp(17px,5.4vw,25px);font-
 .note{color:var(--muted);font-size:13px;margin:8px 0 0}
 .banner{background:#ffe5e5;color:#7a1212;border-color:#d12a2a;font-size:14px;cursor:pointer}
 [hidden]{display:none!important}
+.chip.vac{background:#7c3aed;display:inline-flex;align-items:center;gap:10px;cursor:pointer}
+.chip .vx{font-size:15px;padding:2px 4px;opacity:.9}
+.btn.vacb{width:100%;margin-top:10px;background:#7c3aed;border-color:#7c3aed;color:#fff}
 details summary{cursor:pointer;font-weight:600}
 details p{color:var(--muted);font-size:14px;margin:8px 0}
 </style>
@@ -98,7 +104,7 @@ details p{color:var(--muted);font-size:14px;margin:8px 0}
     </div>
     <div class="gwrap" id="gwrap"><div class="grid" id="grid"></div></div>
     <div class="leg">
-      <span style="--c:#2563eb">смена и подработка</span><span style="--c:#2e9e57">отдых</span>
+      <span style="--c:#2563eb">смена и подработка</span><span style="--c:#2e9e57">отдых</span><span style="--c:#7c3aed">отпуск</span>
       <span style="--c:var(--card);--b:#d12a2a">красная рамка — праздник, суббота, воскресенье</span>
       <em style="font-style:normal">белая крупная ячейка с чёрной цифрой — сегодня (цвет кольца — смена или отдых)</em>
     </div>
@@ -109,6 +115,15 @@ details p{color:var(--muted);font-size:14px;margin:8px 0}
     <div class="chips" id="chips"></div>
     <button class="btn extra" id="xbtn"></button>
     <p class="note">Выберите день отдыха в календаре — здесь появится кнопка. Нажмите на дату в списке, чтобы перейти к ней.</p>
+  </section>
+
+  <section class="card">
+    <h2>Мой отпуск</h2>
+    <div class="chips" id="vchips"></div>
+    <button class="btn vacb" id="vadd"></button>
+    <button class="btn" id="vcancel" style="width:100%;margin-top:8px;display:none">Отмена</button>
+    <p class="note" id="vnote"></p>
+    <p class="note">Нажмите на период в списке, чтобы перейти к нему, на ✕ — чтобы удалить.</p>
   </section>
 
   <section class="card">
@@ -152,6 +167,11 @@ try{var a=localStorage.getItem("anchor");if(a)ANCHOR=a;}catch(e){}
 var EXTRA=[];try{EXTRA=JSON.parse(localStorage.getItem("extra")||"[]");}catch(e){}
 function saveExtra(){try{localStorage.setItem("extra",JSON.stringify(EXTRA));}catch(e){}}
 function isExtra(y,m,d){return EXTRA.indexOf(key(y,m,d))>-1;}
+var VAC=[];try{VAC=JSON.parse(localStorage.getItem("vac")||"[]");}catch(e){}
+function saveVac(){try{localStorage.setItem("vac",JSON.stringify(VAC));}catch(e){}}
+function isVac(y,m,d){var k=key(y,m,d);for(var i=0;i<VAC.length;i++){if(k>=VAC[i][0]&&k<=VAC[i][1])return VAC[i];}return null;}
+var VSTART=null;
+function kdn(k){var q=k.split("-");return dn(+q[0],+q[1],+q[2]);}
 var CAL={};try{CAL=JSON.parse(localStorage.getItem("cal")||"{}");}catch(e){}
 function calVal(y,m,d){var s=CAL[y];if(!s||s.length<365)return -1;var c=s.charAt(dn(y,m,d)-dn(y,1,1));return c===""?-1:+c;}
 
@@ -200,8 +220,9 @@ function render(){
   var p=pos(sel.y,sel.m,sel.d),inf=dayInfo(sel.y,sel.m,sel.d),w=wday(sel.y,sel.m,sel.d);
   $("dt").textContent=sel.d+" "+MONG[sel.m-1]+" "+sel.y;
   $("wd").textContent=WD[w].charAt(0).toUpperCase()+WD[w].slice(1);
-  var st=$("status"),ex=p!==0&&isExtra(sel.y,sel.m,sel.d);
-  if(p===0){st.className="work";st.innerHTML="Работаю<small>смена, сутки</small>";}
+  var st=$("status"),vp=isVac(sel.y,sel.m,sel.d),ex=!vp&&p!==0&&isExtra(sel.y,sel.m,sel.d);
+  if(vp){st.className="vac";st.innerHTML="В отпуске<small>день "+(dn(sel.y,sel.m,sel.d)-kdn(vp[0])+1)+" из "+(kdn(vp[1])-kdn(vp[0])+1)+(p===0?" · по графику была бы смена":"")+"</small>";}
+  else if(p===0){st.className="work";st.innerHTML="Работаю<small>смена, сутки</small>";}
   else if(ex){st.className="extra";st.innerHTML="Работаю<small>подработка, "+p+"-й день отдыха</small>";}
   else{st.className="rest";st.innerHTML="Отдыхаю<small>"+p+"-й день отдыха из 3</small>";}
   var kd=inf.off?((inf.hol!=="нет"||w<5)?"hol":"we"):"";
@@ -209,10 +230,10 @@ function render(){
   $("off").textContent=inf.txt;$("off").className=kd==="hol"?"c-hol":(kd==="we"?"c-we":"");
   $("wd").className=w>=5?"c-we":"";
   var xb=$("xbtn");
-  if(p===0){xb.style.display="none";}
+  if(p===0||vp){xb.style.display="none";}
   else{xb.style.display="";xb.className="btn extra"+(ex?" on":"");xb.textContent=ex?"Убрать подработку":"Добавить подработку на "+sel.d+" "+MONG[sel.m-1];}
   var tp=pos(TODAY.y,TODAY.m,TODAY.d);$("fs").value=tp;
-  drawChips();
+  drawChips();drawVac();
   drawCal();
 }
 function drawCal(){
@@ -223,10 +244,11 @@ function drawCal(){
   for(d=1;d<=n;d++){
     var p=pos(view.y,view.m,d),inf=dayInfo(view.y,view.m,d),
         kind=inf.off?((inf.hol!=="нет"||wday(view.y,view.m,d)<5)?"hol":"we"):"",
-        c="cell "+(p===0?"work":(isExtra(view.y,view.m,d)?"extra":"rest"))+(kind?" "+kind:"");
+        vv=isVac(view.y,view.m,d)||(VSTART&&VSTART===key(view.y,view.m,d)),
+        c="cell "+(vv?"vac":(p===0?"work":(isExtra(view.y,view.m,d)?"extra":"rest")))+(kind?" "+kind:"");
     if(view.y===TODAY.y&&view.m===TODAY.m&&d===TODAY.d)c+=" today";
     if(view.y===sel.y&&view.m===sel.m&&d===sel.d)c+=" sel";
-    h+='<button class="'+c+'" data-d="'+d+'" aria-label="'+d+' '+MONG[view.m-1]+(p===0?', смена':(isExtra(view.y,view.m,d)?', подработка':', отдых'))+'">'+d+(p===0?"<i>СМЕНА</i>":(isExtra(view.y,view.m,d)?"<i>ПОДР.</i>":""))+'</button>';
+    h+='<button class="'+c+'" data-d="'+d+'" aria-label="'+d+' '+MONG[view.m-1]+(vv?', отпуск':(p===0?', смена':(isExtra(view.y,view.m,d)?', подработка':', отдых')))+'">'+d+(vv?"<i>ОТП.</i>":(p===0?"<i>СМЕНА</i>":(isExtra(view.y,view.m,d)?"<i>ПОДР.</i>":"")))+'</button>';
   }
   $("grid").innerHTML=h;
 }
@@ -235,6 +257,23 @@ function drawChips(){
   EXTRA.slice().sort().forEach(function(k){var q=k.split("-");
     h+='<button class="chip" data-k="'+k+'">'+(+q[2])+" "+MONG[+q[1]-1].slice(0,3)+(+q[0]!==TODAY.y?" "+q[0]:"")+'</button>';});
   $("chips").innerHTML=h||'<span class="note">Пока нет</span>';
+}
+function fmtK(k){var q=k.split("-");return (+q[2])+" "+MONG[+q[1]-1].slice(0,3)+(+q[0]!==TODAY.y?" "+q[0]:"");}
+function drawVac(){
+  VAC.sort(function(a,b){return a[0]<b[0]?-1:1;});
+  var h="";
+  VAC.forEach(function(v,i){h+='<span class="chip vac" data-i="'+i+'"><span>'+fmtK(v[0])+(v[1]!==v[0]?" – "+fmtK(v[1]):"")+'</span><b class="vx" data-i="'+i+'" role="button" aria-label="Удалить">✕</b></span>';});
+  $("vchips").innerHTML=h||'<span class="note">Пока нет</span>';
+  var s=sel.d+" "+MONG[sel.m-1];
+  if(!VSTART){
+    $("vadd").textContent="Начало отпуска: "+s;
+    $("vnote").textContent="Выберите в календаре первый день отпуска и нажмите кнопку.";
+    $("vcancel").style.display="none";
+  }else{
+    $("vadd").textContent="Конец отпуска: "+s;
+    $("vnote").textContent="Начало: "+fmtK(VSTART)+". Теперь выберите в календаре последний день отпуска и нажмите кнопку.";
+    $("vcancel").style.display="";
+  }
 }
 function setSel(y,m,d){var mx=dim(y,m);sel={y:y,m:m,d:Math.min(d,mx)};view={y:sel.y,m:sel.m};render();}
 function shiftView(k){
@@ -306,6 +345,20 @@ $("grid").addEventListener("touchend",function(e){
   if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5&&Date.now()-tt<800)shiftView(dx<0?1:-1);
 },{passive:true});
 $("status").onclick=function(){setSel(TODAY.y,TODAY.m,TODAY.d);};
+$("vadd").onclick=function(){
+  var k=key(sel.y,sel.m,sel.d);
+  if(!VSTART){VSTART=k;render();return;}
+  var a=VSTART,b=k;
+  if(b<a){var t=a;a=b;b=t;}
+  VAC.push([a,b]);saveVac();VSTART=null;render();
+};
+$("vcancel").onclick=function(){VSTART=null;render();};
+$("vchips").addEventListener("click",function(e){
+  var x=e.target.closest(".vx");
+  if(x){VAC.splice(+x.dataset.i,1);saveVac();render();return;}
+  var c=e.target.closest(".chip");
+  if(c){var q=VAC[+c.dataset.i][0].split("-");setSel(+q[0],+q[1],+q[2]);window.scrollTo(0,0);}
+});
 $("xbtn").onclick=function(){
   var k=key(sel.y,sel.m,sel.d),i=EXTRA.indexOf(k);
   if(i>-1)EXTRA.splice(i,1);else EXTRA.push(k);
